@@ -100,9 +100,11 @@ function LiveGpsMap({
     layers.restMarkers.forEach((m) => m.remove())
     layers.restMarkers = []
 
+    const safeGuests = Number.isInteger(Number(guests)) && Number(guests) > 0 ? Number(guests) : 60
+
     restaurants.forEach((rest) => {
       const isSelected = rest.id === selectedRestaurant.id
-      const scaledQuote = Math.round((rest.quoteTotal60 / 60) * guests)
+      const scaledQuote = Math.round((rest.quoteTotal60 / 60) * safeGuests)
       const icon = L.divIcon({
         className: 'map-pin-marker',
         html: `<div class="pin-rest-bubble${isSelected ? ' active' : ''}">🍽 ${escapeHtml(
@@ -125,7 +127,7 @@ function LiveGpsMap({
             <span>${rest.etaMins} min ETA</span>
           </div>
           <div style="font-size:11px;background:#fff3e8;color:#c2410c;padding:4px 7px;border-radius:6px;font-weight:700;margin-bottom:7px;">
-            Est. Quote (${guests} pax): ${formatINR(scaledQuote)} · Cap ${rest.capacity}
+            Est. Quote (${safeGuests} pax): ${formatINR(scaledQuote)} · Cap ${rest.capacity}
           </div>
           <button
             data-select-rest="${rest.id}"

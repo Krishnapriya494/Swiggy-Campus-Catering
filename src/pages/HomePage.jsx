@@ -22,6 +22,8 @@ import { useCatering } from '../context/CateringContext.jsx'
 import { CATEGORIES, CAMPUS_PRESETS, COUPONS, MENU_ITEMS } from '../data/cateringData.js'
 import { formatINR } from '../utils/geo.js'
 
+const TODAY_ISO = new Date().toISOString().split('T')[0]
+
 function HomePage() {
   const navigate = useNavigate()
   const {
@@ -42,6 +44,13 @@ function HomePage() {
   } = useCatering()
 
   const [sortQuotesBy, setSortQuotesBy] = useState('value')
+  const [formErrors, setFormErrors] = useState({
+    eventName: '',
+    guests: '',
+    budget: '',
+    eventDate: '',
+    eventTime: '',
+  })
 
   const sortedQuotes = [...restaurants].sort((a, b) => {
     if (sortQuotesBy === 'rating') return b.rating - a.rating
@@ -52,15 +61,60 @@ function HomePage() {
   const featuredCombos = MENU_ITEMS.filter((i) => i.isCombo).slice(0, 4)
   const featuredDesserts = MENU_ITEMS.filter((i) => i.category === 'desserts').slice(0, 4)
 
+  const guestCount = Number(eventConfig.guests)
+  const budgetAmount = Number(eventConfig.budget)
+  const hasValidGuests =
+    eventConfig.guests !== '' && Number.isInteger(guestCount) && guestCount > 0
+  const hasValidBudget =
+    eventConfig.budget !== '' && Number.isFinite(budgetAmount) && budgetAmount > 0
+
   const estimatedPerHead =
-    eventConfig.guests > 0 ? Math.round(eventConfig.budget / eventConfig.guests) : 0
+    hasValidGuests && hasValidBudget ? Math.round(budgetAmount / guestCount) : null
 
   const getQty = (id) => cart.find((c) => c.itemId === id)?.qty || 0
 
   const handlePlanMenu = (e) => {
     e.preventDefault()
-    generateAIMenuPlan(eventConfig)
-    navigate('/menu')
+    const nextErrors = {
+      eventName: '',
+      guests: '',
+      budget: '',
+      eventDate: '',
+      eventTime: '',
+    }
+
+    if (!String(eventConfig.eventName || '').trim()) {
+      nextErrors.eventName = 'Please enter an event or club name.'
+    }
+    if (!hasValidGuests) {
+      nextErrors.guests = 'Enter a positive whole number of guests.'
+    }
+    if (!hasValidBudget) {
+      nextErrors.budget = 'Enter a valid target budget greater than ₹0.'
+    }
+    if (!String(eventConfig.eventDate || '').trim()) {
+      nextErrors.eventDate = 'Select a delivery date.'
+    }
+    if (!String(eventConfig.eventTime || '').trim()) {
+      nextErrors.eventTime = 'Select a delivery time.'
+    }
+
+    if (
+      nextErrors.eventName ||
+      nextErrors.guests ||
+      nextErrors.budget ||
+      nextErrors.eventDate ||
+      nextErrors.eventTime
+    ) {
+      setFormErrors(nextErrors)
+      showToast('Please fill in all required event details before generating a menu.', 'error')
+      return
+    }
+
+    setFormErrors({ eventName: '', guests: '', budget: '', eventDate: '', eventTime: '' })
+    if (generateAIMenuPlan(eventConfig)) {
+      navigate('/menu')
+    }
   }
 
   return (
@@ -120,15 +174,15 @@ function HomePage() {
           </div>
 
           {/* Event Setup Builder Card */}
-          <form className="builder-card" onSubmit={handlePlanMenu}>
+          <form className="builder-card" onSubmit={handlePlanMenu} noValidate>
             <div className="builder-header">
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <h2 className="builder-title">AI Event Order Builder</h2>
                 <p className="builder-sub">
                   Persona: {eventConfig.organiserName} · {eventConfig.organiserRole}
                 </p>
               </div>
-              <span className="chip chip-green">
+              <span className="chip chip-green smart-plan-badge">
                 <Zap size={12} /> Smart Plan
               </span>
             </div>
@@ -137,13 +191,17 @@ function HomePage() {
               <label htmlFor="event-name">Event &amp; Club Name</label>
               <input
                 id="event-name"
-                className="form-input"
+                className={`form-input${formErrors.eventName ? ' input-error' : ''}`}
                 value={eventConfig.eventName}
-                onChange={(e) =>
-                  setEventConfig((prev) => ({ ...prev, eventName: e.target.value }))
-                }
-                placeholder="e.g. Cultural Night Showcase"
+                onChange={(e) => {
+                  const val = e.target.value
+                  setEventConfig((prev) => ({ ...prev, eventName: val }))
+                  if (val.trim()) setFormErrors((prev) => ({ ...prev, eventName: '' }))
+                }}
+                placeholder="Enter event or club name"
+                aria-invalid={Boolean(formErrors.eventName)}
               />
+              {formErrors.eventName && <span className="form-error-text">{formErrors.eventName}</span>}
             </div>
 
             <div className="form-grid-2">
@@ -151,35 +209,53 @@ function HomePage() {
                 <label htmlFor="guest-count">Headcount</label>
                 <input
                   id="guest-count"
-                  type="number"
-                  min={15}
-                  max={500}
-                  className="form-input"
+                  type="text"
+                  inputMode="numeric"
+                  className={`form-input${formErrors.guests ? ' input-error' : ''}`}
                   value={eventConfig.guests}
-                  onChange={(e) =>
-                    setEventConfig((prev) => ({
-                      ...prev,
-                      guests: Math.max(10, Number(e.target.value) || 0),
-                    }))
-                  }
+                  placeholder="Enter number of guests"
+                  aria-invalid={Boolean(formErrors.guests)}
+                  onChange={(e) => {
+                    const raw = e.target.value
+                    if (raw === '') {
+                      setEventConfig((prev) => ({ ...prev, guests: '' }))
+                      return
+                    }
+                    if (/^\d+$/.test(raw)) {
+                      setEventConfig((prev) => ({ ...prev, guests: raw }))
+                      if (Number(raw) > 0) {
+                        setFormErrors((prev) => ({ ...prev, guests: '' }))
+                      }
+                    }
+                  }}
                 />
+                {formErrors.guests && <span className="form-error-text">{formErrors.guests}</span>}
               </div>
               <div className="form-field">
                 <label htmlFor="event-budget">Target Budget (₹)</label>
                 <input
                   id="event-budget"
-                  type="number"
-                  min={1500}
-                  step={500}
-                  className="form-input"
+                  type="text"
+                  inputMode="decimal"
+                  className={`form-input${formErrors.budget ? ' input-error' : ''}`}
                   value={eventConfig.budget}
-                  onChange={(e) =>
-                    setEventConfig((prev) => ({
-                      ...prev,
-                      budget: Math.max(1000, Number(e.target.value) || 0),
-                    }))
-                  }
+                  placeholder="Enter your budget"
+                  aria-invalid={Boolean(formErrors.budget)}
+                  onChange={(e) => {
+                    const raw = e.target.value
+                    if (raw === '') {
+                      setEventConfig((prev) => ({ ...prev, budget: '' }))
+                      return
+                    }
+                    if (/^\d*(\.\d{0,2})?$/.test(raw)) {
+                      setEventConfig((prev) => ({ ...prev, budget: raw }))
+                      if (Number(raw) > 0) {
+                        setFormErrors((prev) => ({ ...prev, budget: '' }))
+                      }
+                    }
+                  }}
                 />
+                {formErrors.budget && <span className="form-error-text">{formErrors.budget}</span>}
               </div>
             </div>
 
@@ -201,52 +277,81 @@ function HomePage() {
               </div>
             </div>
 
+            <div className="form-field">
+              <label htmlFor="campus-select">Preferred Campus Hub</label>
+              <select
+                id="campus-select"
+                className="form-select"
+                value={activeCampus.id}
+                onChange={(e) => selectCampusPreset(e.target.value)}
+              >
+                {CAMPUS_PRESETS.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.shortName} ({c.city})
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <div className="form-grid-2">
               <div className="form-field">
-                <label htmlFor="campus-select">Campus Hub</label>
-                <select
-                  id="campus-select"
-                  className="form-select"
-                  value={activeCampus.id}
-                  onChange={(e) => selectCampusPreset(e.target.value)}
-                >
-                  {CAMPUS_PRESETS.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.shortName}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="form-field">
-                <label htmlFor="event-slot">Delivery Slot</label>
+                <label htmlFor="event-date">Delivery Date</label>
                 <input
-                  id="event-slot"
-                  className="form-input"
-                  value={`${eventConfig.eventDate} · ${eventConfig.eventTime}`}
+                  id="event-date"
+                  type="date"
+                  min={TODAY_ISO}
+                  className={`form-input${formErrors.eventDate ? ' input-error' : ''}`}
+                  value={eventConfig.eventDate}
+                  aria-invalid={Boolean(formErrors.eventDate)}
                   onChange={(e) => {
-                    const parts = e.target.value.split('·')
-                    setEventConfig((prev) => ({
-                      ...prev,
-                      eventDate: parts[0]?.trim() || prev.eventDate,
-                      eventTime: parts[1]?.trim() || prev.eventTime,
-                    }))
+                    const val = e.target.value
+                    setEventConfig((prev) => ({ ...prev, eventDate: val }))
+                    if (val) setFormErrors((prev) => ({ ...prev, eventDate: '' }))
                   }}
                 />
+                {formErrors.eventDate && <span className="form-error-text">{formErrors.eventDate}</span>}
+              </div>
+              <div className="form-field">
+                <label htmlFor="event-time">Delivery Time</label>
+                <input
+                  id="event-time"
+                  type="time"
+                  className={`form-input${formErrors.eventTime ? ' input-error' : ''}`}
+                  value={eventConfig.eventTime}
+                  aria-invalid={Boolean(formErrors.eventTime)}
+                  onChange={(e) => {
+                    const val = e.target.value
+                    setEventConfig((prev) => ({ ...prev, eventTime: val }))
+                    if (val) setFormErrors((prev) => ({ ...prev, eventTime: '' }))
+                  }}
+                />
+                {formErrors.eventTime && <span className="form-error-text">{formErrors.eventTime}</span>}
               </div>
             </div>
 
             <div className="builder-summary-strip">
               <span>
-                Target per head: <strong>{formatINR(estimatedPerHead)}</strong>
+                Target per head:{' '}
+                <strong>{estimatedPerHead !== null ? formatINR(estimatedPerHead) : '—'}</strong>
               </span>
               <span>
                 Drop: <strong>{eventConfig.dropGate}</strong>
               </span>
             </div>
 
-            <button type="submit" className="btn btn-primary btn-lg" style={{ width: '100%' }}>
-              <Sparkles size={17} /> Generate AI Menu &amp; Compare Quotes
-            </button>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <button type="submit" className="btn btn-primary btn-lg" style={{ width: '100%' }}>
+                <Sparkles size={17} /> Generate AI Menu (Optional)
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline"
+                style={{ width: '100%' }}
+                onClick={() => navigate('/menu')}
+              >
+                <Store size={16} /> Browse Restaurants &amp; Choose Manually
+              </button>
+            </div>
           </form>
         </div>
       </section>
@@ -353,7 +458,8 @@ function HomePage() {
 
           <div className="quotes-grid">
             {sortedQuotes.map((rest) => {
-              const scaledQuote = Math.round((rest.quoteTotal60 / 60) * eventConfig.guests)
+              const quoteGuestCount = hasValidGuests ? guestCount : 60
+              const scaledQuote = Math.round((rest.quoteTotal60 / 60) * quoteGuestCount)
               const isSelected = rest.id === selectedRestaurantId
               return (
                 <article
@@ -386,7 +492,7 @@ function HomePage() {
                     </p>
                     <div className="rest-stats-grid">
                       <div className="rest-stat-item">
-                        <span>Quote ({eventConfig.guests} pax)</span>
+                        <span>Quote ({hasValidGuests ? `${guestCount} pax` : '60 pax est.'})</span>
                         <strong>{formatINR(scaledQuote)}</strong>
                       </div>
                       <div className="rest-stat-item">

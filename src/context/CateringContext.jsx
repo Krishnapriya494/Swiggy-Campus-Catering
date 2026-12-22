@@ -32,15 +32,15 @@ export function CateringProvider({ children }) {
   const [gpsAccuracy, setGpsAccuracy] = useState(null)
 
   const [eventConfig, setEventConfig] = useState({
-    eventName: 'Cultural Night Showcase',
+    eventName: '',
     clubName: 'Rhythm & Beats Cultural Club',
     organiserName: 'Riya Sharma',
     organiserRole: 'Club Treasurer',
-    guests: 60,
-    budget: 10000,
+    guests: '',
+    budget: '',
     vegPct: 40,
-    eventDate: 'Friday, 25 Dec',
-    eventTime: '7:00 PM',
+    eventDate: '',
+    eventTime: '',
     dietNotes: 'No nuts in desserts, separate veg serving tongs',
     venue: DEFAULT_CAMPUS.defaultVenue,
     dropGate: DEFAULT_CAMPUS.dropPoints[0].gate,
@@ -225,7 +225,9 @@ export function CateringProvider({ children }) {
     const packagingFee = subtotal === 0 ? 0 : 99
     const gst = Math.round(Math.max(0, subtotal - couponDiscount) * 0.05)
     const grandTotal = Math.max(0, subtotal - couponDiscount - sponsorSubsidy + deliveryFee + packagingFee + gst)
-    const perHeadCost = eventConfig.guests > 0 ? Math.round(grandTotal / eventConfig.guests) : 0
+    const guestCount = Number(eventConfig.guests)
+    const perHeadCost =
+      Number.isInteger(guestCount) && guestCount > 0 ? Math.round(grandTotal / guestCount) : 0
     const totalSavings = comboSavings + couponDiscount + sponsorSubsidy + (subtotal >= 4000 ? 120 : 0)
 
     return {
@@ -290,15 +292,37 @@ export function CateringProvider({ children }) {
   const generateAIMenuPlan = useCallback(
     (configOverride = null) => {
       const cfg = configOverride || eventConfig
-      const guests = Number(cfg.guests) || 60
-      const vegPct = Number(cfg.vegPct) || 40
+      const trimmedName = String(cfg.eventName || '').trim()
+      const guests = Number(cfg.guests)
+      const budget = Number(cfg.budget)
+      const hasDate = Boolean(String(cfg.eventDate || '').trim())
+      const hasTime = Boolean(String(cfg.eventTime || '').trim())
+
+      if (
+        !trimmedName ||
+        !Number.isInteger(guests) ||
+        guests <= 0 ||
+        !Number.isFinite(budget) ||
+        budget <= 0 ||
+        !hasDate ||
+        !hasTime
+      ) {
+        showToast(
+          'Please enter event name, headcount, budget, and delivery date & time first.',
+          'error',
+        )
+        return false
+      }
+
+      const rawVeg = Number(cfg.vegPct)
+      const vegPct = Number.isFinite(rawVeg) ? rawVeg : 40
 
       const nextCart = []
       if (vegPct >= 80) {
         const vegBoxes = Math.max(1, Math.round(guests / 12))
         nextCart.push({ itemId: 'combo-pure-veg-thali', qty: Math.min(4, Math.ceil(vegBoxes * 0.7)) })
         nextCart.push({ itemId: 'biryani-subz-zaikedar', qty: Math.max(1, Math.round(guests / 30)) })
-      } else if (cfg.budget / guests <= 135) {
+      } else if (budget / guests <= 135) {
         nextCart.push({ itemId: 'combo-hackathon-fuel', qty: Math.max(1, Math.round(guests / 30)) })
         nextCart.push({ itemId: 'combo-pizza-squad', qty: Math.max(1, Math.round(guests / 40)) })
       } else {
@@ -317,6 +341,7 @@ export function CateringProvider({ children }) {
       setCart(nextCart)
       setAppliedCouponCode('CAMPUS20')
       showToast(`AI planned a balanced menu for ${guests} guests (${vegPct}% veg) with desserts & combos!`)
+      return true
     },
     [eventConfig, showToast],
   )
@@ -448,11 +473,16 @@ export function CateringProvider({ children }) {
       setDeliveryStatus('completed')
       setIsSimulating(false)
       setShowArrivalBanner(false)
+      const parsedGuests = Number(eventConfig.guests)
+      const safeGuests =
+        Number.isInteger(parsedGuests) && parsedGuests > 0
+          ? parsedGuests
+          : cartSummary.servesCount || 0
       const newEvent = {
         id: `EV-${Math.floor(1050 + Math.random() * 890)}`,
-        name: eventConfig.eventName,
+        name: String(eventConfig.eventName || '').trim() || 'Campus Catering Event',
         date: 'Today',
-        guests: eventConfig.guests,
+        guests: safeGuests,
         vendor: selectedRestaurant.name,
         total: cartSummary.grandTotal,
         savings: cartSummary.totalSavings,

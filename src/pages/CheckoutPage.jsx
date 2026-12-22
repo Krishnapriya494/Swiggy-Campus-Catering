@@ -80,9 +80,11 @@ function CheckoutPage() {
   const activeSponsor = SPONSORS.find((s) => s.id === selectedSponsorId) || SPONSORS[0]
 
   const handleCopySplitLink = () => {
-    const link = `https://swiggy.campus/split/${eventConfig.eventName
+    const slug = (eventConfig.eventName || 'campus-event')
+      .trim()
       .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')}`
+      .replace(/[^a-z0-9]+/g, '-')
+    const link = `https://swiggy.campus/split/${slug || 'campus-event'}`
     if (navigator.clipboard) {
       navigator.clipboard.writeText(link).catch(() => {})
     }
@@ -302,7 +304,7 @@ function CheckoutPage() {
                     TABLE STANDEE PREVIEW
                   </span>
                   <div style={{ fontSize: '0.94rem', fontWeight: 800, color: '#02060c' }}>
-                    {activeSponsor.brand} × {eventConfig.eventName}
+                    {activeSponsor.brand} × {eventConfig.eventName.trim() || 'Campus Event'}
                   </div>
                   <div style={{ fontSize: '0.78rem', color: '#686b78', marginTop: 2 }}>
                     Attendees scan to claim <strong>{activeSponsor.headline}</strong> using code{' '}
@@ -377,7 +379,10 @@ function CheckoutPage() {
                 <span>{formatINR(cartSummary.grandTotal)}</span>
               </div>
               <div style={{ fontSize: '0.76rem', color: '#14845a', fontWeight: 700, textAlign: 'right' }}>
-                Total saved: {formatINR(cartSummary.totalSavings)} · {formatINR(cartSummary.perHeadCost)}/guest
+                Total saved: {formatINR(cartSummary.totalSavings)}
+                {Number.isInteger(Number(eventConfig.guests)) && Number(eventConfig.guests) > 0
+                  ? ` · ${formatINR(cartSummary.perHeadCost)}/guest`
+                  : ''}
               </div>
             </div>
 

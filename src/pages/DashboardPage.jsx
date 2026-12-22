@@ -223,18 +223,7 @@ function DashboardPage() {
             />
           </div>
 
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(3, 1fr)',
-              gap: 10,
-              marginTop: 12,
-              background: '#0b1120',
-              color: '#fff',
-              padding: 16,
-              borderRadius: 14,
-            }}
-          >
+          <div className="impact-metrics-grid">
             <div>
               <div style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.65)' }}>GMV / Campus</div>
               <div style={{ fontSize: '1.15rem', fontWeight: 800 }}>

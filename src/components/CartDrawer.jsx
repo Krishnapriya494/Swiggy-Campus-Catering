@@ -33,9 +33,11 @@ function CartDrawer() {
 
   if (!isCartOpen) return null
 
+  const guestCount = Number(eventConfig.guests)
+  const hasGuests = Number.isInteger(guestCount) && guestCount > 0
   const coveragePct = Math.min(
     100,
-    eventConfig.guests > 0 ? Math.round((cartSummary.servesCount / eventConfig.guests) * 100) : 0,
+    hasGuests ? Math.round((cartSummary.servesCount / guestCount) * 100) : 0,
   )
 
   return (
@@ -55,7 +57,8 @@ function CartDrawer() {
               Bulk Event Cart
             </h2>
             <p style={{ margin: '2px 0 0', fontSize: '0.76rem', color: '#686b78' }}>
-              {eventConfig.eventName} · {eventConfig.guests} guests
+              {eventConfig.eventName.trim() || 'Campus Event'} ·{' '}
+              {hasGuests ? `${guestCount} guests` : `${cartSummary.servesCount} serves`}
             </p>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -117,6 +120,8 @@ function CartDrawer() {
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: 6,
                     fontSize: '0.78rem',
                     fontWeight: 700,
                     marginBottom: 6,
@@ -127,7 +132,9 @@ function CartDrawer() {
                     <Users size={14} /> Guest Coverage
                   </span>
                   <span>
-                    Serves {cartSummary.servesCount} / {eventConfig.guests} pax ({coveragePct}%)
+                    {hasGuests
+                      ? `Serves ${cartSummary.servesCount} / ${guestCount} pax (${coveragePct}%)`
+                      : `Serves ${cartSummary.servesCount} guests`}
                   </span>
                 </div>
                 <div className="progress-bar-track">
@@ -147,6 +154,9 @@ function CartDrawer() {
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   gap: 10,
+                  width: '100%',
+                  maxWidth: '100%',
+                  minWidth: 0,
                   padding: '10px 12px',
                   borderRadius: 12,
                   border: '1px solid #e9e9eb',
@@ -338,7 +348,12 @@ function CartDrawer() {
                   <span>{formatINR(cartSummary.grandTotal)}</span>
                 </div>
                 <div style={{ fontSize: '0.74rem', color: '#686b78', textAlign: 'right' }}>
-                  Approx. <strong>{formatINR(cartSummary.perHeadCost)}</strong> / guest · Total savings{' '}
+                  {hasGuests && (
+                    <>
+                      Approx. <strong>{formatINR(cartSummary.perHeadCost)}</strong> / guest ·{' '}
+                    </>
+                  )}
+                  Total savings{' '}
                   <strong style={{ color: '#14845a' }}>{formatINR(cartSummary.totalSavings)}</strong>
                 </div>
               </div>
@@ -348,7 +363,7 @@ function CartDrawer() {
 
         {cartItems.length > 0 && (
           <div className="drawer-foot">
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <div className="drawer-foot-grid">
               <button
                 type="button"
                 className="btn btn-outline"

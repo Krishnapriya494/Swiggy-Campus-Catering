@@ -1,13 +1,16 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import {
+  Clock,
   Gift,
+  MapPin,
   Minus,
   Navigation,
   Plus,
   Search,
   Sparkles,
   Star,
+  Store,
   Tag,
   Users,
   X,
@@ -21,6 +24,8 @@ function MenuPage() {
   const navigate = useNavigate()
   const {
     restaurants,
+    selectedRestaurantId,
+    setSelectedRestaurantId,
     cart,
     addToCart,
     decrementCartItem,
@@ -28,13 +33,12 @@ function MenuPage() {
     applyCoupon,
     generateAIMenuPlan,
     eventConfig,
+    showToast,
   } = useCatering()
 
-  const initialCat = searchParams.get('cat') || 'all'
-  const initialRest = searchParams.get('rest') || 'all'
+  const selectedCategory = searchParams.get('cat') || 'all'
+  const selectedRest = searchParams.get('rest') || 'all'
 
-  const [selectedCategory, setSelectedCategory] = useState(initialCat)
-  const [selectedRest, setSelectedRest] = useState(initialRest)
   const [searchQuery, setSearchQuery] = useState('')
   const [vegOnly, setVegOnly] = useState(false)
   const [combosOnly, setCombosOnly] = useState(false)
@@ -44,12 +48,28 @@ function MenuPage() {
   const getQty = (id) => cart.find((c) => c.itemId === id)?.qty || 0
 
   const handleCategoryChange = (catId) => {
-    setSelectedCategory(catId)
     const next = new URLSearchParams(searchParams)
     if (catId === 'all') next.delete('cat')
     else next.set('cat', catId)
     setSearchParams(next, { replace: true })
   }
+
+  const handleRestaurantChange = (restId) => {
+    if (restId !== 'all') {
+      setSelectedRestaurantId(restId)
+      const picked = restaurants.find((r) => r.id === restId)
+      if (picked) {
+        showToast(`Viewing ${picked.shortName} menu`)
+      }
+    }
+    const next = new URLSearchParams(searchParams)
+    if (restId === 'all') next.delete('rest')
+    else next.set('rest', restId)
+    setSearchParams(next, { replace: true })
+  }
+
+  const activeRestaurant =
+    selectedRest !== 'all' ? restaurants.find((r) => r.id === selectedRest) || null : null
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -108,12 +128,122 @@ function MenuPage() {
           <button
             type="button"
             className="btn btn-primary btn-sm"
-            onClick={() => generateAIMenuPlan()}
+            onClick={() => {
+              if (!generateAIMenuPlan()) {
+                navigate('/')
+              }
+            }}
           >
-            <Sparkles size={14} /> Auto-Fill AI Plan ({eventConfig.guests} pax)
+            <Sparkles size={14} />{' '}
+            {Number.isInteger(Number(eventConfig.guests)) && Number(eventConfig.guests) > 0
+              ? `Auto-Fill AI Plan (${Number(eventConfig.guests)} pax)`
+              : 'Auto-Fill AI Plan'}
           </button>
         </div>
       </div>
+
+      {/* Swiggy-Style Restaurant Browser */}
+      <section style={{ marginBottom: 18 }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            flexWrap: 'wrap',
+            marginBottom: 10,
+          }}
+        >
+          <span
+            style={{
+              fontSize: '0.82rem',
+              fontWeight: 800,
+              color: '#02060c',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+            }}
+          >
+            <Store size={15} color="#fc8019" /> Browse Catering Restaurants ({restaurants.length})
+          </span>
+          {selectedRest !== 'all' && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => handleRestaurantChange('all')}
+            >
+              Show All Restaurants
+            </button>
+          )}
+        </div>
+        <div className="restaurant-selector-rail">
+          <button
+            type="button"
+            className={`restaurant-chip${selectedRest === 'all' ? ' active' : ''}`}
+            onClick={() => handleRestaurantChange('all')}
+          >
+            <strong>All Restaurants</strong>
+            <span>{MENU_ITEMS.length} dishes &amp; combos</span>
+          </button>
+          {restaurants.map((r) => {
+            const active = selectedRest === r.id
+            const isDefaultPartner = selectedRest === 'all' && selectedRestaurantId === r.id
+            return (
+              <button
+                key={r.id}
+                type="button"
+                className={`restaurant-chip${active ? ' active' : ''}`}
+                onClick={() => handleRestaurantChange(r.id)}
+              >
+                <div className="restaurant-chip-top">
+                  <strong>{r.shortName}</strong>
+                  <span className="rating-pill rating-pill-sm">
+                    <Star size={9} fill="#fff" /> {r.rating}
+                  </span>
+                </div>
+                <span>
+                  {r.cuisine} · {r.distanceKm} km · {r.etaMins}m
+                  {isDefaultPartner ? ' · Active' : ''}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      </section>
+
+      {activeRestaurant && (
+        <div className="selected-rest-banner">
+          <img
+            src={activeRestaurant.image}
+            alt={activeRestaurant.name}
+            className="selected-rest-thumb"
+          />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <h2 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 800, color: '#02060c' }}>
+                {activeRestaurant.name}
+              </h2>
+              <span className="rating-pill rating-pill-sm">
+                <Star size={10} fill="#fff" /> {activeRestaurant.rating}
+              </span>
+              {activeRestaurant.vegOnly && <span className="chip chip-green">PURE VEG</span>}
+              <span className="chip chip-orange">{activeRestaurant.offer}</span>
+            </div>
+            <p style={{ margin: '4px 0 0', fontSize: '0.8rem', color: '#686b78' }}>
+              {activeRestaurant.cuisine} · {activeRestaurant.distanceKm} km away ·{' '}
+              <Clock size={12} style={{ verticalAlign: -2 }} /> {activeRestaurant.etaMins} mins ETA
+              · Max {activeRestaurant.capacity} guests
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            onClick={() => navigate('/tracking')}
+          >
+            <MapPin size={13} /> View on Map
+          </button>
+        </div>
+      )}
 
       {/* Horizontal Category Visual Selector */}
       <div className="category-rail" style={{ marginBottom: 18 }}>
@@ -197,7 +327,7 @@ function MenuPage() {
               className="form-select"
               style={{ width: 'auto', padding: '7px 10px', fontSize: '0.8rem', borderRadius: 999 }}
               value={selectedRest}
-              onChange={(e) => setSelectedRest(e.target.value)}
+              onChange={(e) => handleRestaurantChange(e.target.value)}
               aria-label="Filter by restaurant"
             >
               <option value="all">All Restaurants</option>
@@ -248,7 +378,7 @@ function MenuPage() {
               setVegOnly(false)
               setCombosOnly(false)
               setBestsellerOnly(false)
-              setSelectedRest('all')
+              handleRestaurantChange('all')
               setSearchQuery('')
               handleCategoryChange('all')
             }}

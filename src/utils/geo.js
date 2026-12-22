@@ -55,7 +55,9 @@ export function buildRouteWaypoints(from, to, steps = 28) {
 }
 
 export function formatINR(amount) {
-  return `₹${Math.round(amount).toLocaleString('en-IN')}`
+  const num = Number(amount)
+  const safe = Number.isFinite(num) ? Math.round(num) : 0
+  return `₹${safe.toLocaleString('en-IN')}`
 }
 
 export function formatCoords(coords) {
